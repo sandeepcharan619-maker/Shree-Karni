@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import StatusBadge from "@/components/StatusBadge";
 import AddAssociateModal from "@/app/admin/associates/AddAssociateModal";
@@ -66,6 +66,7 @@ export default function AssociatesManager({
   const [kycFilter, setKycFilter] = useState("ALL");
   const [toast, setToast] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const hasAutoOpenedKycRef = useRef(false);
 
   // Sync with initialAssociates prop if it updates from Server Component re-render
   useEffect(() => {
@@ -74,9 +75,9 @@ export default function AssociatesManager({
     }
   }, [initialAssociates]);
 
-  // Check for openKyc query param from notifications to auto-open KYC review modal
+  // Check for openKyc query param from notifications to auto-open KYC review modal (once)
   useEffect(() => {
-    if (typeof window !== "undefined" && associates.length > 0) {
+    if (typeof window !== "undefined" && associates.length > 0 && !hasAutoOpenedKycRef.current) {
       const urlParams = new URLSearchParams(window.location.search);
       const openKycId = urlParams.get("openKyc");
       if (openKycId) {
@@ -84,6 +85,7 @@ export default function AssociatesManager({
           (a) => a.id === openKycId || a.memberId === openKycId
         );
         if (found) {
+          hasAutoOpenedKycRef.current = true;
           setKycAssociate(found);
         }
       }
@@ -642,7 +644,7 @@ export default function AssociatesManager({
           associate={kycAssociate as any}
           onUpdated={(updated) => {
             handleAssociateUpdated(updated.id, updated as any);
-            setKycAssociate(null);
+            setKycAssociate((prev) => (prev ? ({ ...prev, ...updated } as any) : null));
             showToast(`KYC status updated for ${updated.name}!`);
           }}
         />

@@ -171,6 +171,7 @@ export async function POST(req: NextRequest) {
     } catch {}
 
     try {
+      revalidatePath("/admin");
       revalidatePath("/admin/associates");
       revalidatePath("/dashboard/profile");
     } catch {}

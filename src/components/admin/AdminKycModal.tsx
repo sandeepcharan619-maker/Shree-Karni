@@ -168,6 +168,7 @@ export default function AdminKycModal({
     },
   ];
 
+  const approvedCount = documents.filter((d) => d.status === "APPROVED").length;
   const allApproved =
     associate.kycStatus === "APPROVED" ||
     documents.every((d) => d.status === "APPROVED");
@@ -268,9 +269,14 @@ export default function AdminKycModal({
 
           {/* Documents Grid */}
           <div className="space-y-3.5">
-            <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider">
-              Submitted Verification Documents (5)
-            </h4>
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider">
+                Submitted Verification Documents (5)
+              </h4>
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-200/80 text-slate-700">
+                {approvedCount} / 5 Approved
+              </span>
+            </div>
 
             {documents.map((doc) => {
               const isApproved = doc.status === "APPROVED";
