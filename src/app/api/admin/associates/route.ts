@@ -194,6 +194,8 @@ export async function POST(req: NextRequest) {
     try {
       revalidatePath("/admin");
       revalidatePath("/admin/associates");
+      revalidatePath("/admin/reports");
+      revalidatePath("/admin/settings");
       revalidatePath("/dashboard/team/direct");
       revalidatePath("/dashboard/team/downline");
     } catch {}
@@ -387,12 +389,22 @@ export async function PATCH(req: NextRequest) {
     try {
       revalidatePath("/admin");
       revalidatePath("/admin/associates");
+      revalidatePath("/admin/reports");
+      revalidatePath("/admin/settings");
       revalidatePath("/dashboard");
       revalidatePath("/dashboard/profile");
       revalidatePath("/dashboard/incentives/wallet");
       revalidatePath("/dashboard/team/tree");
       revalidatePath("/dashboard/team/direct");
       revalidatePath("/dashboard/team/downline");
+    } catch {}
+
+    try {
+      broadcastAdminEvent("associate_updated", {
+        id: updated.id,
+        memberId: updated.memberId,
+        kycStatus: updated.kycStatus,
+      });
     } catch {}
 
     return NextResponse.json({
@@ -471,41 +483,104 @@ export async function DELETE(req: NextRequest) {
         data: { referredById: null },
       });
 
-      // 2. Delete incentive records
+      // 2. Unlink assigned plots, customers, bookings, and collected payments
+      await tx.plot.updateMany({
+        where: { assignedAssociateId: target.id },
+        data: { assignedAssociateId: null },
+      });
+
+      await tx.customer.updateMany({
+        where: { assignedAssociateId: target.id },
+        data: { assignedAssociateId: null },
+      });
+
+      await tx.booking.updateMany({
+        where: { associateId: target.id },
+        data: { associateId: null },
+      });
+
+      await tx.payment.updateMany({
+        where: { collectedById: target.id },
+        data: { collectedById: null },
+      });
+
+      // 3. Delete incentive records
       await tx.incentive.deleteMany({
         where: { associateId: target.id },
       });
 
-      // 3. Delete leads logged by this associate
+      // 4. Delete leads logged by this associate
       await tx.lead.deleteMany({
         where: { associateId: target.id },
       });
 
-      // 4. Delete visitors logged by this associate
+      // 5. Delete visitors logged by this associate
       await tx.visitor.deleteMany({
         where: { associateId: target.id },
       });
 
-      // 5. Delete sales recorded under this associate
+      // 6. Delete sales recorded under this associate
       await tx.sale.deleteMany({
         where: { soldById: target.id },
       });
 
-      // 6. Delete the associate user account
+      // 7. Delete the associate user account
       await tx.user.delete({
         where: { id: target.id },
       });
     });
 
+    const totalAssociates = await prisma.user.count({
+      where: {
+        NOT: {
+          OR: [
+            { role: "ADMIN" },
+            { username: "admin" },
+            { memberId: "SKRADMIN" },
+          ],
+        },
+      },
+    });
+
     try {
       revalidatePath("/admin");
       revalidatePath("/admin/associates");
+      revalidatePath("/admin/reports");
+      revalidatePath("/admin/settings");
+      revalidatePath("/admin/bookings");
+      revalidatePath("/admin/customers");
+      revalidatePath("/admin/plots");
+      revalidatePath("/admin/sales");
+      revalidatePath("/admin/incentives");
+      revalidatePath("/dashboard");
+      revalidatePath("/dashboard/team");
+      revalidatePath("/dashboard/team/direct");
+      revalidatePath("/dashboard/team/downline");
+      revalidatePath("/dashboard/team/tree");
     } catch {}
 
-    return NextResponse.json({
-      success: true,
-      message: `Associate ${target.name} (${target.memberId}) was permanently removed.`,
-    });
+    try {
+      broadcastAdminEvent("associate_deleted", {
+        id: target.id,
+        memberId: target.memberId,
+        totalAssociates,
+      });
+    } catch {}
+
+    return NextResponse.json(
+      {
+        success: true,
+        id: target.id,
+        memberId: target.memberId,
+        totalAssociates,
+        message: `Associate ${target.name} (${target.memberId}) was permanently removed.`,
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
+        },
+      }
+    );
   } catch (error: any) {
     console.error("Admin delete associate error:", error);
     return NextResponse.json(

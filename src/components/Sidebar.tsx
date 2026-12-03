@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import {
   Home,
@@ -44,6 +44,7 @@ interface SidebarProps {
 
 export default function Sidebar({ userRole, isOpen = true, onClose }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { data: session } = useSession();
   const [customAvatar, setCustomAvatar] = useState<string | null>(null);
   const [customName, setCustomName] = useState<string | null>(null);
@@ -177,8 +178,10 @@ export default function Sidebar({ userRole, isOpen = true, onClose }: SidebarPro
                 <Link
                   key={item.label}
                   href={item.href}
+                  prefetch={false}
                   onClick={() => {
                     if (onClose) onClose();
+                    router.refresh();
                   }}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-all ${
                     isActive

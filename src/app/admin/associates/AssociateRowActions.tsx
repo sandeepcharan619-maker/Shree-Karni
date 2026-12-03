@@ -82,7 +82,7 @@ export default function AssociateRowActions({
     let confirmed = true;
     try {
       confirmed = window.confirm(
-        `Are you sure you want to remove associate "${name}" (${memberId})?\n\nThis will remove their record from the active list.`
+        `Are you sure you want to remove associate "${name}" (${memberId})?\n\nThis will permanently remove their record from the database and update all counts.`
       );
     } catch {
       confirmed = true;
@@ -91,20 +91,51 @@ export default function AssociateRowActions({
 
     setLoading(true);
 
-    // Call onDeleted immediately to remove the row from UI and localStorage instantly!
-    if (onDeleted) {
-      onDeleted();
-    }
-
     try {
-      await fetch("/api/admin/associates", {
+      const res = await fetch("/api/admin/associates", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-cache",
+        },
+        cache: "no-store",
         body: JSON.stringify({ id, memberId }),
       });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to delete associate");
+      }
+
+      if (onDeleted) {
+        onDeleted();
+      }
+
+      try {
+        window.dispatchEvent(
+          new CustomEvent("skr-associate-deleted", {
+            detail: { id, memberId, totalAssociates: data.totalAssociates },
+          })
+        );
+      } catch {}
+
+      try {
+        if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+          const channel = new BroadcastChannel("shreekarni_associates_channel");
+          channel.postMessage({
+            type: "ASSOCIATE_DELETED",
+            id,
+            memberId,
+            totalAssociates: data.totalAssociates,
+          });
+          channel.close();
+        }
+      } catch {}
+
       router.refresh();
     } catch (err: any) {
-      console.warn("Delete server sync warning:", err);
+      console.error("Delete associate failed:", err);
+      alert(err?.message || "Failed to delete associate. Please try again.");
     } finally {
       setLoading(false);
     }

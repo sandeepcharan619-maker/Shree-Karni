@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { ASSOCIATE_FILTER } from "@/lib/adminStats";
 
 export async function GET(req: NextRequest) {
   try {
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
       customers: await prisma.customer.count(),
       bookings: await prisma.booking.count(),
       payments: await prisma.payment.count(),
-      associates: await prisma.user.count({ where: { role: "ASSOCIATE" } }),
+      associates: await prisma.user.count({ where: ASSOCIATE_FILTER }),
       activityLogs: await prisma.activityLog.count(),
     };
 

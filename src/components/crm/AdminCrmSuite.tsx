@@ -113,6 +113,10 @@ export default function AdminCrmSuite({
         channel.onmessage = (event) => {
           if (event.data?.type === "ASSOCIATE_REGISTERED" && event.data.user) {
             handleAssociateAdded({ detail: event.data.user });
+          } else if (event.data?.type === "ASSOCIATE_DELETED") {
+            handleAssociateDeleted({ detail: { id: event.data.id, memberId: event.data.memberId } });
+          } else if (event.data?.type === "ASSOCIATE_UPDATED") {
+            fetchAssociatesFromApi();
           }
         };
       }
@@ -129,14 +133,19 @@ export default function AdminCrmSuite({
             handleAssociateAdded({ detail: user });
           }
         } catch {
-          // If parse fails, refetch list
-          fetch(`/api/admin/associates?_t=${Date.now()}`, { cache: "no-store" })
-            .then((res) => (res.ok ? res.json() : null))
-            .then((data) => {
-              if (Array.isArray(data)) setAssociates(data);
-            })
-            .catch(() => {});
+          fetchAssociatesFromApi();
         }
+      });
+      sse.addEventListener("associate_deleted", (event: any) => {
+        try {
+          const data = JSON.parse(event.data);
+          handleAssociateDeleted({ detail: data });
+        } catch {
+          fetchAssociatesFromApi();
+        }
+      });
+      sse.addEventListener("associate_updated", () => {
+        fetchAssociatesFromApi();
       });
       sse.onerror = () => {
         if (sse) { sse.close(); sse = null; }

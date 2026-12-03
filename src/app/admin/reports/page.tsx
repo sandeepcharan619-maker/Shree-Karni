@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import AdminReportsManager from "@/components/admin/AdminReportsManager";
+import { ASSOCIATE_FILTER } from "@/lib/adminStats";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -17,7 +18,7 @@ export default async function AdminReportsPage() {
       orderBy: { plotNumber: "asc" },
     }),
     prisma.user.findMany({
-      where: { role: "ASSOCIATE" },
+      where: ASSOCIATE_FILTER,
       include: {
         sales: { include: { plot: true } },
         referrals: { select: { id: true } },

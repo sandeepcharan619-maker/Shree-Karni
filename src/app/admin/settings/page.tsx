@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import AdminSettingsManager from "@/components/admin/AdminSettingsManager";
+import { ASSOCIATE_FILTER } from "@/lib/adminStats";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -30,7 +31,7 @@ export default async function AdminSettingsPage() {
       prisma.customer.count(),
       prisma.booking.count(),
       prisma.payment.count(),
-      prisma.user.count({ where: { role: "ASSOCIATE" } }),
+      prisma.user.count({ where: ASSOCIATE_FILTER }),
     ]);
 
   const totalRecords = {

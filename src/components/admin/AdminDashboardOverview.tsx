@@ -55,10 +55,15 @@ export default function AdminDashboardOverview({
   pendingKycCount = 0,
 }: AdminDashboardOverviewProps) {
   const [activeTab, setActiveTab] = useState<"bookings" | "payments" | "notifications">("bookings");
+  const [liveStats, setLiveStats] = useState(stats);
   const [notifications, setNotifications] = useState<any[]>(recentNotifications);
   const [kycCount, setKycCount] = useState<number>(pendingKycCount);
 
   // Sync state if server props change
+  useEffect(() => {
+    setLiveStats(stats);
+  }, [stats]);
+
   useEffect(() => {
     setNotifications(recentNotifications);
   }, [recentNotifications]);
@@ -67,11 +72,61 @@ export default function AdminDashboardOverview({
     setKycCount(pendingKycCount);
   }, [pendingKycCount]);
 
-  // Real-time SSE listener for instant document upload notifications in Admin Dashboard
+  // Live stats sync + Real-time SSE/BroadcastChannel listeners for Admin Dashboard
   useEffect(() => {
+    const fetchLiveStats = () => {
+      fetch(`/api/admin/stats?_t=${Date.now()}`, {
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache" },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.stats) {
+            setLiveStats(data.stats);
+          }
+          if (typeof data?.pendingKycCount === "number") {
+            setKycCount(data.pendingKycCount);
+          }
+        })
+        .catch(() => {});
+    };
+
+    fetchLiveStats();
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        fetchLiveStats();
+      }
+    };
+
+    window.addEventListener("focus", fetchLiveStats);
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
+    window.addEventListener("skr-associate-added", fetchLiveStats);
+    window.addEventListener("skr-associate-deleted", fetchLiveStats);
+    window.addEventListener("skr-associate-updated", fetchLiveStats);
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+        channel = new BroadcastChannel("shreekarni_associates_channel");
+        channel.onmessage = (event) => {
+          if (
+            event.data?.type === "ASSOCIATE_REGISTERED" ||
+            event.data?.type === "ASSOCIATE_DELETED" ||
+            event.data?.type === "ASSOCIATE_UPDATED"
+          ) {
+            fetchLiveStats();
+          }
+        };
+      }
+    } catch {}
+
     let sse: EventSource | null = null;
     try {
       sse = new EventSource("/api/admin/events");
+      sse.addEventListener("associate_registered", fetchLiveStats);
+      sse.addEventListener("associate_deleted", fetchLiveStats);
+      sse.addEventListener("associate_updated", fetchLiveStats);
       sse.addEventListener("document_uploaded", (e: any) => {
         try {
           const data = JSON.parse(e.data);
@@ -110,6 +165,12 @@ export default function AdminDashboardOverview({
     } catch {}
 
     return () => {
+      window.removeEventListener("focus", fetchLiveStats);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+      window.removeEventListener("skr-associate-added", fetchLiveStats);
+      window.removeEventListener("skr-associate-deleted", fetchLiveStats);
+      window.removeEventListener("skr-associate-updated", fetchLiveStats);
+      if (channel) channel.close();
       if (sse) {
         sse.close();
         sse = null;
@@ -119,8 +180,8 @@ export default function AdminDashboardOverview({
 
   const unreadNotifsCount = notifications.filter((n) => !n.isRead).length;
 
-  const soldPercent = stats.totalPlots > 0 ? Math.round((stats.soldPlots / stats.totalPlots) * 100) : 0;
-  const bookedPercent = stats.totalPlots > 0 ? Math.round((stats.bookedPlots / stats.totalPlots) * 100) : 0;
+  const soldPercent = liveStats.totalPlots > 0 ? Math.round((liveStats.soldPlots / liveStats.totalPlots) * 100) : 0;
+  const bookedPercent = liveStats.totalPlots > 0 ? Math.round((liveStats.bookedPlots / liveStats.totalPlots) * 100) : 0;
   const availablePercent = Math.max(0, 100 - soldPercent - bookedPercent);
 
   return (
@@ -242,7 +303,7 @@ export default function AdminDashboardOverview({
               </div>
             </div>
             <div className="mt-3">
-              <div className="text-2xl font-black text-slate-900">{stats.totalProjects}</div>
+              <div className="text-2xl font-black text-slate-900">{liveStats.totalProjects}</div>
               <p className="text-[11px] text-blue-600 font-medium mt-0.5">Vatika & Tonk Road</p>
             </div>
           </Link>
@@ -259,7 +320,7 @@ export default function AdminDashboardOverview({
               </div>
             </div>
             <div className="mt-3">
-              <div className="text-2xl font-black text-slate-900">{stats.totalPlots}</div>
+              <div className="text-2xl font-black text-slate-900">{liveStats.totalPlots}</div>
               <p className="text-[11px] text-purple-600 font-medium mt-0.5">Across all townships</p>
             </div>
           </Link>
@@ -276,7 +337,7 @@ export default function AdminDashboardOverview({
               </div>
             </div>
             <div className="mt-3">
-              <div className="text-2xl font-black text-emerald-700">{stats.availablePlots}</div>
+              <div className="text-2xl font-black text-emerald-700">{liveStats.availablePlots}</div>
               <p className="text-[11px] text-emerald-600 font-medium mt-0.5">{availablePercent}% ready to book</p>
             </div>
           </Link>
@@ -293,7 +354,7 @@ export default function AdminDashboardOverview({
               </div>
             </div>
             <div className="mt-3">
-              <div className="text-2xl font-black text-amber-700">{stats.bookedPlots}</div>
+              <div className="text-2xl font-black text-amber-700">{liveStats.bookedPlots}</div>
               <p className="text-[11px] text-amber-600 font-medium mt-0.5">{bookedPercent}% in payment cycle</p>
             </div>
           </Link>
@@ -310,7 +371,7 @@ export default function AdminDashboardOverview({
               </div>
             </div>
             <div className="mt-3">
-              <div className="text-2xl font-black text-rose-700">{stats.soldPlots}</div>
+              <div className="text-2xl font-black text-rose-700">{liveStats.soldPlots}</div>
               <p className="text-[11px] text-rose-600 font-medium mt-0.5">{soldPercent}% registries executed</p>
             </div>
           </Link>
@@ -320,9 +381,9 @@ export default function AdminDashboardOverview({
             <span className="text-xs font-semibold text-slate-300 uppercase tracking-wider">Total Sales Value</span>
             <div className="mt-3">
               <div className="text-xl sm:text-2xl font-black text-amber-400">
-                ₹ {(stats.totalSalesValue / 100000).toFixed(1)} <span className="text-xs font-normal text-slate-300">Lakhs</span>
+                ₹ {(liveStats.totalSalesValue / 100000).toFixed(1)} <span className="text-xs font-normal text-slate-300">Lakhs</span>
               </div>
-              <p className="text-[11px] text-slate-300 mt-0.5 font-medium">₹ {stats.totalSalesValue.toLocaleString("en-IN")}</p>
+              <p className="text-[11px] text-slate-300 mt-0.5 font-medium">₹ {liveStats.totalSalesValue.toLocaleString("en-IN")}</p>
             </div>
           </div>
 
@@ -337,9 +398,9 @@ export default function AdminDashboardOverview({
             </div>
             <div className="mt-3">
               <div className="text-xl sm:text-2xl font-black text-white">
-                ₹ {(stats.totalCollected / 100000).toFixed(1)} <span className="text-xs font-normal text-emerald-200">Lakhs</span>
+                ₹ {(liveStats.totalCollected / 100000).toFixed(1)} <span className="text-xs font-normal text-emerald-200">Lakhs</span>
               </div>
-              <p className="text-[11px] text-emerald-300 mt-0.5 font-medium">₹ {stats.totalCollected.toLocaleString("en-IN")}</p>
+              <p className="text-[11px] text-emerald-300 mt-0.5 font-medium">₹ {liveStats.totalCollected.toLocaleString("en-IN")}</p>
             </div>
           </Link>
 
@@ -354,7 +415,7 @@ export default function AdminDashboardOverview({
             </div>
             <div className="mt-3">
               <div className="text-xl sm:text-2xl font-black text-white">
-                ₹ {(stats.pendingPayments / 100000).toFixed(1)} <span className="text-xs font-normal text-amber-200">Lakhs</span>
+                ₹ {(liveStats.pendingPayments / 100000).toFixed(1)} <span className="text-xs font-normal text-amber-200">Lakhs</span>
               </div>
               <p className="text-[11px] text-amber-300 mt-0.5 font-medium">Outstanding payments</p>
             </div>
@@ -372,7 +433,7 @@ export default function AdminDashboardOverview({
               </div>
             </div>
             <div className="mt-3">
-              <div className="text-2xl font-black text-slate-900">{stats.totalAssociates}</div>
+              <div className="text-2xl font-black text-slate-900">{liveStats.totalAssociates}</div>
               <p className="text-[11px] text-indigo-600 font-medium mt-0.5">Sales network</p>
             </div>
           </Link>
@@ -390,7 +451,7 @@ export default function AdminDashboardOverview({
             </div>
             <div className="mt-3">
               <div className="text-2xl font-black text-slate-900">
-                ₹ {(stats.totalCommission / 1000).toFixed(0)}k
+                ₹ {(liveStats.totalCommission / 1000).toFixed(0)}k
               </div>
               <p className="text-[11px] text-orange-600 font-medium mt-0.5">Earned & disbursed</p>
             </div>
@@ -424,17 +485,17 @@ export default function AdminDashboardOverview({
               <div
                 style={{ width: `${availablePercent}%` }}
                 className="bg-emerald-500 h-full transition-all"
-                title={`Available: ${stats.availablePlots} plots (${availablePercent}%)`}
+                title={`Available: ${liveStats.availablePlots} plots (${availablePercent}%)`}
               />
               <div
                 style={{ width: `${bookedPercent}%` }}
                 className="bg-amber-500 h-full transition-all"
-                title={`Booked: ${stats.bookedPlots} plots (${bookedPercent}%)`}
+                title={`Booked: ${liveStats.bookedPlots} plots (${bookedPercent}%)`}
               />
               <div
                 style={{ width: `${soldPercent}%` }}
                 className="bg-rose-500 h-full transition-all"
-                title={`Sold: ${stats.soldPlots} plots (${soldPercent}%)`}
+                title={`Sold: ${liveStats.soldPlots} plots (${soldPercent}%)`}
               />
             </div>
 
@@ -443,21 +504,21 @@ export default function AdminDashboardOverview({
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-100 text-center">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block mb-1" />
                 <p className="text-xs font-bold text-emerald-800">Available</p>
-                <p className="text-lg font-black text-emerald-700">{stats.availablePlots}</p>
+                <p className="text-lg font-black text-emerald-700">{liveStats.availablePlots}</p>
                 <p className="text-[10px] text-emerald-600">{availablePercent}%</p>
               </div>
 
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-100 text-center">
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block mb-1" />
                 <p className="text-xs font-bold text-amber-800">Booked</p>
-                <p className="text-lg font-black text-amber-700">{stats.bookedPlots}</p>
+                <p className="text-lg font-black text-amber-700">{liveStats.bookedPlots}</p>
                 <p className="text-[10px] text-amber-600">{bookedPercent}%</p>
               </div>
 
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-100 text-center">
                 <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block mb-1" />
                 <p className="text-xs font-bold text-rose-800">Sold</p>
-                <p className="text-lg font-black text-rose-700">{stats.soldPlots}</p>
+                <p className="text-lg font-black text-rose-700">{liveStats.soldPlots}</p>
                 <p className="text-[10px] text-rose-600">{soldPercent}%</p>
               </div>
             </div>

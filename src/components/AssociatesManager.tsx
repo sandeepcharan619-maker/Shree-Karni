@@ -117,12 +117,17 @@ export default function AssociatesManager({
     fetchLiveAssociates();
     window.addEventListener("focus", onFocus);
 
-    // ─── Server-Sent Events: instant push when a new associate signs up ───
+    // ─── Server-Sent Events: instant push when an associate is registered, updated, or deleted ───
     let sse: EventSource | null = null;
     try {
       sse = new EventSource("/api/admin/events");
       sse.addEventListener("associate_registered", () => {
-        // Pull fresh list from DB immediately on signup event
+        fetchLiveAssociates();
+      });
+      sse.addEventListener("associate_deleted", () => {
+        fetchLiveAssociates();
+      });
+      sse.addEventListener("associate_updated", () => {
         fetchLiveAssociates();
       });
       sse.onerror = () => {
@@ -137,7 +142,11 @@ export default function AssociatesManager({
       if (typeof window !== "undefined" && "BroadcastChannel" in window) {
         channel = new BroadcastChannel("shreekarni_associates_channel");
         channel.onmessage = (event) => {
-          if (event.data?.type === "ASSOCIATE_REGISTERED") {
+          if (
+            event.data?.type === "ASSOCIATE_REGISTERED" ||
+            event.data?.type === "ASSOCIATE_DELETED" ||
+            event.data?.type === "ASSOCIATE_UPDATED"
+          ) {
             fetchLiveAssociates();
           }
         };
@@ -176,6 +185,7 @@ export default function AssociatesManager({
         })
       );
       showToast("Associate removed successfully.");
+      fetchLiveAssociates();
     };
 
     const handleGlobalAssociateUpdated = (e: any) => {
