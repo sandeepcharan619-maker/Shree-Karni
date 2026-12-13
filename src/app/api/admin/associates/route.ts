@@ -475,60 +475,47 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "Cannot delete Administrator account" }, { status: 400 });
     }
 
-    // Atomic cascade clean up using transaction
-    await prisma.$transaction(async (tx) => {
-      // 1. Unlink any associates who were referred by this user
-      await tx.user.updateMany({
+    // Atomic batch cascade clean up (immune to 5s interactive transaction timeout)
+    await prisma.$transaction([
+      prisma.user.updateMany({
         where: { referredById: target.id },
         data: { referredById: null },
-      });
-
-      // 2. Unlink assigned plots, customers, bookings, and collected payments
-      await tx.plot.updateMany({
+      }),
+      prisma.plot.updateMany({
         where: { assignedAssociateId: target.id },
         data: { assignedAssociateId: null },
-      });
-
-      await tx.customer.updateMany({
+      }),
+      prisma.customer.updateMany({
         where: { assignedAssociateId: target.id },
         data: { assignedAssociateId: null },
-      });
-
-      await tx.booking.updateMany({
+      }),
+      prisma.booking.updateMany({
         where: { associateId: target.id },
         data: { associateId: null },
-      });
-
-      await tx.payment.updateMany({
+      }),
+      prisma.payment.updateMany({
         where: { collectedById: target.id },
         data: { collectedById: null },
-      });
-
-      // 3. Delete incentive records
-      await tx.incentive.deleteMany({
+      }),
+      prisma.incentive.deleteMany({
         where: { associateId: target.id },
-      });
-
-      // 4. Delete leads logged by this associate
-      await tx.lead.deleteMany({
+      }),
+      prisma.lead.deleteMany({
         where: { associateId: target.id },
-      });
-
-      // 5. Delete visitors logged by this associate
-      await tx.visitor.deleteMany({
+      }),
+      prisma.visitor.deleteMany({
         where: { associateId: target.id },
-      });
-
-      // 6. Delete sales recorded under this associate
-      await tx.sale.deleteMany({
+      }),
+      prisma.sale.deleteMany({
         where: { soldById: target.id },
-      });
-
-      // 7. Delete the associate user account
-      await tx.user.delete({
+      }),
+      prisma.notification.deleteMany({
+        where: { link: { contains: target.id } },
+      }),
+      prisma.user.delete({
         where: { id: target.id },
-      });
-    });
+      }),
+    ]);
 
     const totalAssociates = await prisma.user.count({
       where: {
